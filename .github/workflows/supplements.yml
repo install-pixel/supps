@@ -2,9 +2,7 @@ name: Supps APK
 
 on:
   push:
-    paths:
-      - 'supplements/**'
-      - '.github/workflows/supplements.yml'
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,9 +15,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: supplements
 
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +26,23 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Справжній ключ підпису — із секретів репозиторію. Без нього збірка зупиняється, щоб не вийшов APK з іншим підписом.
+      - name: Release signing key
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::error::Немає секрету RELEASE_KEYSTORE_BASE64 — нема чим підписати"
+            exit 1
+          fi
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
       - name: Build, unit tests, lint
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -o pipefail
           chmod +x gradlew
@@ -75,9 +86,9 @@ jobs:
         with:
           name: supps-apk
           path: |
-            supplements/${{ env.APK }}
-            supplements/app/build/reports/lint-results-debug.html
-            supplements/app/schemas/**
+            ${{ env.APK }}
+            app/build/reports/lint-results-debug.html
+            app/schemas/**
 
       - name: Remove previous test release
         env:
@@ -100,5 +111,5 @@ jobs:
             Коміт: ${{ github.sha }}
             Постійне посилання: https://github.com/${{ github.repository }}/releases/download/supps-latest/Supps.apk
           files: |
-            supplements/${{ env.APK }}
-            supplements/Supps.apk
+            ${{ env.APK }}
+            Supps.apk
